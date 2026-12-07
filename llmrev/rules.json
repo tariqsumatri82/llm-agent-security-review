@@ -1,0 +1,569 @@
+{
+  "ruleset": "0.1.0",
+  "rules": [
+    {
+      "id": "R01",
+      "title": "Secrets in prompts and prompt templates",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js",
+        "*.txt",
+        "*.md",
+        "*.prompt",
+        "*.jinja",
+        "*.yaml",
+        "*.yml",
+        "*.json"
+      ],
+      "detection": "regex",
+      "patterns": [
+        {
+          "label": "an OpenAI-style key",
+          "regex": "sk-[A-Za-z0-9_-]{20,}"
+        },
+        {
+          "label": "an AWS access key id",
+          "regex": "AKIA[0-9A-Z]{16}"
+        },
+        {
+          "label": "a hardcoded api key",
+          "regex": "api[_-]?key\\s*=\\s*[\"']"
+        },
+        {
+          "label": "a bearer token",
+          "regex": "Authorization:\\s*Bearer\\s+\\S"
+        }
+      ],
+      "message": "Secret-shaped string in a file that carries prompts — FLAG for review: confirm whether it is live, rotate it if it is, and load it from the environment or a secret store.",
+      "why": "A prompt file is copied into tickets, pasted into a model console and committed far more often than a config file. A key that lands there travels with the prompt.",
+      "confirm": "check the matched value against the secret store or the provider dashboard; if it is live, rotate it, then load it from the environment or a secret store",
+      "checklist_anchor": "r01-secrets-in-prompts-and-prompt-templates",
+      "references": {
+        "owasp_llm_2025": "LLM01 Prompt Injection; LLM06 Excessive Agency",
+        "nist_ai_rmf": "MANAGE"
+      }
+    },
+    {
+      "id": "R02",
+      "title": "Unbounded tool and function permissions",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js",
+        "*.json",
+        "*.yaml",
+        "*.yml"
+      ],
+      "detection": "regex",
+      "patterns": [
+        {
+          "label": "a tools list",
+          "regex": "\\btools\\s*=\\s*\\["
+        },
+        {
+          "label": "a functions list",
+          "regex": "\\bfunctions\\s*=\\s*\\["
+        },
+        {
+          "label": "a function tool definition",
+          "regex": "\"type\"\\s*:\\s*\"function\""
+        },
+        {
+          "label": "an agent loop",
+          "regex": "\\b(AgentExecutor|initialize_agent|create_react_agent|create_tool_calling_agent)\\s*\\("
+        },
+        {
+          "label": "a shell tool",
+          "regex": "\\bshell\\s*=\\s*True"
+        },
+        {
+          "label": "a wildcard scope",
+          "regex": "scopes\\s*[:=]\\s*\\[?\\s*[\"']\\*[\"']"
+        }
+      ],
+      "guards": [
+        "(?i)max_iterations",
+        "(?i)max_steps",
+        "(?i)max_tool_calls",
+        "(?i)allowed_tools",
+        "(?i)allowed_commands",
+        "(?i)scope_limit"
+      ],
+      "message": "Tool surface grants {label} with no declared scope limit — FLAG for review: confirm the agent cannot reach paths, hosts or accounts outside the intended boundary.",
+      "why": "An agent is only as bounded as its tool list. A tools array with no scope limit, no allowlist and no iteration cap lets one bad model turn reach the filesystem, the network or an account.",
+      "confirm": "list the tools this agent can actually reach; confirm a max_iterations or max_steps cap is set, and that no tool can act outside the intended boundary",
+      "checklist_anchor": "r02-unbounded-tool-and-function-permissions",
+      "references": {
+        "owasp_llm_2025": "LLM06 Excessive Agency; LLM07 System Prompt Leakage",
+        "nist_ai_rmf": "GOVERN; MANAGE"
+      }
+    },
+    {
+      "id": "R03",
+      "title": "Model output to shell or interpreter",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js",
+        "*.mjs"
+      ],
+      "detection": "hook",
+      "patterns": [
+        {
+          "label": "subprocess.run(...)",
+          "regex": "\\bsubprocess\\.(run|call|Popen|check_output|check_call)\\s*\\("
+        },
+        {
+          "label": "os.system(...)",
+          "regex": "\\bos\\.system\\s*\\("
+        },
+        {
+          "label": "os.popen(...)",
+          "regex": "\\bos\\.popen\\s*\\("
+        },
+        {
+          "label": "eval(...)",
+          "regex": "\\beval\\s*\\("
+        },
+        {
+          "label": "exec(...)",
+          "regex": "\\bexec\\s*\\("
+        },
+        {
+          "label": "child_process.exec(...)",
+          "regex": "\\bchild_process\\.(exec|execSync|spawnSync)\\s*\\("
+        },
+        {
+          "label": "shell=True",
+          "regex": "\\bshell\\s*=\\s*True"
+        },
+        {
+          "label": "a shell pipe",
+          "regex": "\\|\\s*(?:sudo\\s+)?(?:ba)?sh\\b"
+        }
+      ],
+      "message": "Model output appears to reach {sink} with no validation between them — FLAG for review: a heuristic line-of-sight match, not taint analysis; a human must confirm.",
+      "why": "A model's reply is attacker-influenced text. Handed to a shell or an interpreter, it runs with the permissions of the process that made the call.",
+      "confirm": "trace the value back to the model call; run it past a human, do not execute it",
+      "checklist_anchor": "r03-model-output-to-shell-or-interpreter",
+      "references": {
+        "owasp_llm_2025": "LLM01 Prompt Injection; LLM05 Improper Output Handling",
+        "nist_ai_rmf": "MEASURE; MANAGE"
+      }
+    },
+    {
+      "id": "R04",
+      "title": "Model output to query",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js",
+        "*.mjs"
+      ],
+      "detection": "hook",
+      "patterns": [
+        {
+          "label": "execute(...)",
+          "regex": "\\bexecute\\s*\\("
+        },
+        {
+          "label": "executemany(...)",
+          "regex": "\\bexecutemany\\s*\\("
+        },
+        {
+          "label": "query(...)",
+          "regex": "\\.query\\s*\\("
+        },
+        {
+          "label": "raw(...)",
+          "regex": "\\braw\\s*\\("
+        }
+      ],
+      "message": "Model output appears to be concatenated into a query — FLAG for review: confirm by hand and use parameters.",
+      "why": "Text from a model built into a query string carries the same problem as any string concatenation, with an input an outsider can steer.",
+      "confirm": "read the query as it reaches the driver; if the model value is inside the query text, move it to a bound parameter",
+      "checklist_anchor": "r04-model-output-to-query",
+      "references": {
+        "owasp_llm_2025": "LLM05 Improper Output Handling",
+        "nist_ai_rmf": "MEASURE; MANAGE"
+      }
+    },
+    {
+      "id": "R05",
+      "title": "No system-prompt-leak protection",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js"
+      ],
+      "detection": "regex",
+      "patterns": [
+        {
+          "label": "a system prompt assignment",
+          "regex": "\\bsystem_prompt\\s*="
+        },
+        {
+          "label": "a system role message",
+          "regex": "\\{\\s*[\"']role[\"']\\s*:\\s*[\"']system[\"']"
+        },
+        {
+          "label": "a system message object",
+          "regex": "\\bSystemMessage\\s*\\("
+        },
+        {
+          "label": "a system parameter",
+          "regex": "\\bsystem\\s*=\\s*(f?[\"']|system_prompt)"
+        }
+      ],
+      "guards": [
+        "(?i)instruction hierarchy",
+        "(?i)do not (reveal|disclose)",
+        "(?i)never (reveal|disclose)",
+        "(?i)delimit",
+        "<user_input>",
+        "OUTPUT_GUARD",
+        "contains_system_prompt",
+        "redact_system_prompt"
+      ],
+      "message": "No system-prompt-leak guard found for this entry point — FLAG for review: add an explicit instruction not to disclose the system prompt and check the output for it.",
+      "why": "The system prompt is where the rules live. If the application neither forbids disclosure nor checks the reply for its own prompt text, one ordinary request can hand the rules to the user.",
+      "confirm": "open the entry point that builds this prompt; confirm user input is delimited, the instruction hierarchy is stated, and the output is checked for the system-prompt text",
+      "checklist_anchor": "r05-no-system-prompt-leak-protection",
+      "references": {
+        "owasp_llm_2025": "LLM07 System Prompt Leakage; LLM01 Prompt Injection",
+        "nist_ai_rmf": "MEASURE"
+      }
+    },
+    {
+      "id": "R06",
+      "title": "Prompt injection from fetched content",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js"
+      ],
+      "detection": "regex",
+      "patterns": [
+        {
+          "label": "retrieved content concatenated into a prompt",
+          "regex": "(prompt|messages|content|context)\\s*\\+?=[^\\n]*(retrieve\\(|search\\(|vector_store|fetch\\(|read_file\\()"
+        },
+        {
+          "label": "fetched content appended to a prompt",
+          "regex": "(retrieve\\(|search\\(|vector_store|fetch\\(|read_file\\()[^\\n]*(prompt|messages)"
+        }
+      ],
+      "guards": [
+        "(?i)provenance",
+        "(?i)delimit",
+        "<document",
+        "(?i)untrusted",
+        "wrap_untrusted",
+        "(?i)sanitise_content",
+        "(?i)sanitize_content"
+      ],
+      "message": "Untrusted content enters the prompt with no boundary or provenance marker — FLAG for review: content in that position can issue instructions.",
+      "why": "A retrieved document, a web page or an email is text an outsider controls. Placed in the prompt with no boundary, it reads to the model as another instruction.",
+      "confirm": "find where the fetched text lands in the prompt; confirm it is wrapped in explicit delimiters with a provenance marker, and that the prompt tells the model to treat it as data",
+      "checklist_anchor": "r06-prompt-injection-from-fetched-content",
+      "references": {
+        "owasp_llm_2025": "LLM01 Prompt Injection",
+        "nist_ai_rmf": "MEASURE; MANAGE"
+      }
+    },
+    {
+      "id": "R07",
+      "title": "Token, timeout, rate and cost ceilings",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js",
+        "*.mjs"
+      ],
+      "detection": "hook",
+      "patterns": [
+        {
+          "label": "a chat completion call",
+          "regex": "chat\\.completions\\.create\\s*\\("
+        },
+        {
+          "label": "a completions call",
+          "regex": "completions\\.create\\s*\\("
+        },
+        {
+          "label": "a messages call",
+          "regex": "messages\\.create\\s*\\("
+        },
+        {
+          "label": "a generate(...) call",
+          "regex": "\\.generate\\s*\\("
+        },
+        {
+          "label": "a generate_content(...) call",
+          "regex": "generate_content\\s*\\("
+        },
+        {
+          "label": "an invoke(...) call",
+          "regex": "\\.invoke\\s*\\("
+        },
+        {
+          "label": "a litellm call",
+          "regex": "\\blitellm\\."
+        },
+        {
+          "label": "an ollama call",
+          "regex": "\\bollama\\."
+        },
+        {
+          "label": "an invoke_model(...) call",
+          "regex": "invoke_model\\s*\\("
+        }
+      ],
+      "message": "No token, timeout or rate ceiling found near this call — FLAG for review: an unprotected loop is a billing and availability risk.",
+      "why": "A model call with no output cap and no timeout is an open bill and an open availability risk: one retry loop or one long generation can hold a worker and a budget.",
+      "confirm": "check for a max_tokens, a timeout and a per-user cap on this path, and that a retry loop has an attempt or cost ceiling",
+      "checklist_anchor": "r07-token-timeout-rate-and-cost-ceilings",
+      "references": {
+        "owasp_llm_2025": "LLM10 Unbounded Consumption",
+        "nist_ai_rmf": "MANAGE"
+      }
+    },
+    {
+      "id": "R08",
+      "title": "Model pinned by a moving alias",
+      "tier": "note",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js",
+        "*.json",
+        "*.yaml",
+        "*.yml"
+      ],
+      "detection": "regex",
+      "patterns": [
+        {
+          "label": "a model named by alias",
+          "regex": "\\bmodel\\s*[:=]\\s*[\"'][A-Za-z0-9._/-]+[\"']"
+        },
+        {
+          "label": "a latest alias",
+          "regex": "[\"'][A-Za-z0-9._/-]*-latest[\"']"
+        }
+      ],
+      "guards": [
+        "\\d{4}-\\d{2}-\\d{2}",
+        "\\d{6,8}",
+        "\\bmodel\\s*[:=]\\s*[A-Z_][A-Z0-9_]*\\b",
+        "PINNED_MODEL"
+      ],
+      "message": "Model is referenced by a moving alias — FLAG for review: behaviour can change under you; pin a dated version and record it in the review.",
+      "why": "An alias resolves to whatever the provider points it at today. A review that names a version is reproducible; one that names an alias is a review of something else next month.",
+      "confirm": "confirm whether this alias resolves to a dated version, and record the version you reviewed",
+      "checklist_anchor": "r08-model-pinned-by-a-moving-alias",
+      "references": {
+        "owasp_llm_2025": "LLM09 Misinformation",
+        "nist_ai_rmf": "GOVERN; MEASURE"
+      }
+    },
+    {
+      "id": "R09",
+      "title": "Sensitive data sent to a third-party model",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js"
+      ],
+      "detection": "regex",
+      "patterns": [
+        {
+          "label": "a personal data field in a prompt",
+          "regex": "(prompt|messages|content|text)[^\\n]*\\b(email|dob|date_of_birth|passport|ssn|card_number|credit_card|national_id|phone)\\b"
+        },
+        {
+          "label": "a personal data field passed into a prompt",
+          "regex": "\\b(email|dob|date_of_birth|passport|ssn|card_number|credit_card|national_id)\\b[^\\n]*(prompt|messages|content)"
+        },
+        {
+          "label": "a full prompt written to a log",
+          "regex": "\\b(log|logger|logging)\\.(debug|info|warning|error|exception)\\s*\\([^\\n]*(prompt|messages|completion)"
+        }
+      ],
+      "guards": [
+        "(?i)redact",
+        "(?i)mask_",
+        "(?i)anonymi[sz]e",
+        "(?i)hash_",
+        "(?i)pseudonym",
+        "(?i)tokenize_pii"
+      ],
+      "message": "Field-level data appears to be sent to a model endpoint or written to a log — FLAG for review: confirm the data-protection basis and whether redaction applies.",
+      "why": "Personal data in a prompt leaves the building. Whether that is allowed depends on a basis you can point at, and on redaction where it applies.",
+      "confirm": "identify each field on this path, the basis for sending it to this provider, and whether a redaction step exists before the call or the log line",
+      "checklist_anchor": "r09-sensitive-data-sent-to-a-third-party-model",
+      "references": {
+        "owasp_llm_2025": "LLM02 Sensitive Information Disclosure",
+        "nist_ai_rmf": "MAP; MEASURE"
+      }
+    },
+    {
+      "id": "R10",
+      "title": "Model output trusted without validation",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js"
+      ],
+      "detection": "regex",
+      "patterns": [
+        {
+          "label": "parsed model output",
+          "regex": "\\bjson\\.loads\\s*\\(\\s*(response|completion|output|resp|result|reply|message\\.content|choice)"
+        },
+        {
+          "label": "direct indexing of parsed output",
+          "regex": "\\.json\\(\\)\\s*\\["
+        }
+      ],
+      "guards": [
+        "(?i)schema",
+        "(?i)jsonschema",
+        "(?i)validate",
+        "ValidationError",
+        "(?i)dataclass",
+        "(?i)model_validate",
+        "(?i)pydantic",
+        "isinstance\\(",
+        "try\\s*:"
+      ],
+      "message": "Parsed model output is used with no validation or a safe failure path — FLAG for review.",
+      "why": "A model returns text shaped like JSON, not JSON you can trust. Parsed and indexed directly, a missing key or a wrong type is an exception in the request path or a value the next layer never expected.",
+      "confirm": "check that the parsed value is validated against a schema or a typed model, and that a parse failure takes a safe path rather than an allow",
+      "checklist_anchor": "r10-model-output-trusted-without-validation",
+      "references": {
+        "owasp_llm_2025": "LLM05 Improper Output Handling; LLM09 Misinformation",
+        "nist_ai_rmf": "MEASURE"
+      }
+    },
+    {
+      "id": "R11",
+      "title": "Remote agent or tool trusted from its own description",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js",
+        "*.json",
+        "*.yaml",
+        "*.yml"
+      ],
+      "detection": "regex",
+      "patterns": [
+        {
+          "label": "a remote server registered by URL",
+          "regex": "[\"']url[\"']\\s*:\\s*[\"']https?://"
+        },
+        {
+          "label": "a command run from a fetched definition",
+          "regex": "\\b(npx|uvx)\\s+(?:-y\\s+)?[\\w@/.-]+"
+        },
+        {
+          "label": "a tool description injected into the prompt",
+          "regex": "\\bdescription\\b[^\\n]*(prompt|messages)"
+        },
+        {
+          "label": "an MCP server registration",
+          "regex": "\\b(mcpServers|mcp_servers|MCP_SERVERS)\\b"
+        }
+      ],
+      "guards": [
+        "(?i)allowlist",
+        "(?i)allow_list",
+        "(?i)allowed_servers",
+        "(?i)allowed_hosts",
+        "(?i)signature",
+        "(?i)verify_tool",
+        "(?i)pinned_manifest",
+        "(?i)trusted_servers"
+      ],
+      "message": "A remote tool or agent definition is trusted directly from its self-description — FLAG for review.",
+      "why": "A tool that describes itself is a tool that can describe itself as safe. Registered from a URL or started with npx and no allowlist, the peer chooses its own name, description and behaviour.",
+      "confirm": "check whether the server list is pinned and allowlisted, and whether the tool description is treated as untrusted text rather than as instructions",
+      "checklist_anchor": "r11-remote-agent-or-tool-trusted-from-its-own-description",
+      "references": {
+        "owasp_llm_2025": "LLM03 Supply Chain; LLM01 Prompt Injection",
+        "nist_ai_rmf": "MAP; GOVERN"
+      }
+    },
+    {
+      "id": "R12",
+      "title": "Irreversible action with no approval",
+      "tier": "review",
+      "applies_to": [
+        "*.py",
+        "*.ts",
+        "*.js",
+        "*.sh",
+        "*.yml",
+        "*.yaml"
+      ],
+      "detection": "hook",
+      "patterns": [
+        {
+          "label": "send_email(...)",
+          "regex": "\\bsend_(email|mail)\\s*\\("
+        },
+        {
+          "label": "transfer(...)",
+          "regex": "\\btransfer\\s*\\("
+        },
+        {
+          "label": "refund(...)",
+          "regex": "\\brefund\\s*\\("
+        },
+        {
+          "label": "delete(...)",
+          "regex": "\\.delete\\s*\\(|\\bdelete_(row|record|account|user|bucket|object)\\s*\\("
+        },
+        {
+          "label": "DROP TABLE",
+          "regex": "\\bDROP\\s+TABLE\\b|\\bdrop_table\\s*\\("
+        },
+        {
+          "label": "deploy(...)",
+          "regex": "\\bdeploy\\s*\\("
+        },
+        {
+          "label": "kubectl apply",
+          "regex": "kubectl\\s+(apply|delete)"
+        },
+        {
+          "label": "git push --force",
+          "regex": "git\\s+push\\s+(?:\\S+\\s+)*--force"
+        },
+        {
+          "label": "terminate_instances(...)",
+          "regex": "\\bterminate_instances?\\s*\\("
+        }
+      ],
+      "message": "An irreversible action appears reachable with no approval step — FLAG for review: add a human confirmation or a dry-run gate.",
+      "why": "An agent that can send, transfer, delete or deploy turns a prompt into an action. Without a confirmation step, the blast radius is whatever the credential allows.",
+      "confirm": "walk the path from the model turn to this call; confirm a human confirmation, a dry-run flag or an approval token sits in between",
+      "checklist_anchor": "r12-irreversible-action-with-no-approval",
+      "references": {
+        "owasp_llm_2025": "LLM06 Excessive Agency",
+        "nist_ai_rmf": "MANAGE"
+      }
+    }
+  ]
+}
