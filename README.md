@@ -1,5 +1,14 @@
 # llmrev — LLM/agent security review kit
 
+[![CI](https://github.com/tariqsumatri82/llm-agent-security-review/actions/workflows/ci.yml/badge.svg)](https://github.com/tariqsumatri82/llm-agent-security-review/actions/workflows/ci.yml)
+[![self-audit](https://github.com/tariqsumatri82/llm-agent-security-review/actions/workflows/self-audit.yml/badge.svg)](https://github.com/tariqsumatri82/llm-agent-security-review/actions/workflows/self-audit.yml)
+[![Release](https://img.shields.io/github/v/release/tariqsumatri82/llm-agent-security-review?style=flat-square&color=0B7285)](https://github.com/tariqsumatri82/llm-agent-security-review/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey?style=flat-square)](LICENSE)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-3776AB?style=flat-square&logo=python&logoColor=white)](llmrev.py)
+[![Zero dependencies](https://img.shields.io/badge/dependencies-zero%20(stdlib)-3FB950?style=flat-square)](llmrev.py)
+
+![llmrev animated terminal demo scanning a sample risky LLM agent app across R01–R12 checks](assets/demo.svg)
+
 A standard-library Python scanner plus a versioned checklist for reviewing an
 application's LLM and agent integration. It prints **FLAG for review** findings
 that a human must confirm, and it never claims a weakness on its own.
